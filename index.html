@@ -30,6 +30,20 @@ button.primary:hover{filter:brightness(1.1)}
 button.ghost{background:transparent;color:#cbd2dd;border-color:#333a45}
 button.ghost:hover{background:#1c212a;color:#fff}
 button.sm{padding:4px 9px;font-size:11.5px}
+button.ghost.on{background:#b45309;border-color:#b45309;color:#fff;font-weight:600}
+button.danger{background:var(--bad);border-color:var(--bad);color:#fff}
+button.danger:hover{filter:brightness(1.1)}
+/* กล่องยืนยันก่อนล้างข้อมูล — เขียนเองแทน confirm() ของเบราว์เซอร์
+   เพราะ confirm() บล็อกทั้งหน้าและหน้าตาคุมไม่ได้ */
+.modal{position:fixed;inset:0;z-index:200;display:grid;place-items:center;
+       background:rgba(16,19,24,.55);padding:18px}
+.modal[hidden]{display:none}
+.mdbox{background:#fff;border-radius:12px;padding:20px 22px;max-width:380px;width:100%;
+       box-shadow:0 18px 50px rgba(0,0,0,.35)}
+.mdbox h3{margin:0 0 6px;font-size:15px}
+.mdbox p{margin:0 0 16px;font-size:12.5px;color:var(--muted);line-height:1.6}
+.mdact{display:flex;gap:8px;justify-content:flex-end}
+.mdact button{padding:8px 16px;font-size:12.5px}
 .wrap{display:grid;grid-template-columns:minmax(410px,.86fr) minmax(560px,1.14fr)}
 
 /* ---------- แถบขั้นตอน ---------- */
@@ -72,6 +86,10 @@ input,textarea,select{width:100%;font:inherit;padding:6px 8px;border:1px solid v
 input:focus,textarea:focus,select:focus{outline:2px solid color-mix(in srgb,var(--c) 55%,#fff);
      outline-offset:0;border-color:var(--c)}
 input[readonly]{background:#f2f4f7;color:#4b5563;font-weight:600}
+/* ช่องที่ดึงค่ามาจากส่วนที่ 1 — แสดงอย่างเดียว แก้ที่ต้นทางเท่านั้น */
+.ro{min-height:33px;padding:7px 9px;border:1px dashed var(--line);border-radius:5px;
+    background:#f7f9fb;color:#4b5563;font-weight:600;line-height:1.4}
+.ro:empty::before{content:'— ดึงจากส่วนที่ 1';color:#9aa3b2;font-weight:400}
 textarea{resize:vertical;min-height:50px;line-height:1.45}
 /* แถวติ๊กเลือกมิติตัวชี้วัดในตาราง 2.1 */
 .dims{display:flex;flex-wrap:wrap;gap:6px}
@@ -241,7 +259,7 @@ body.mono .sheet .ui{color:#000}
 <body>
 <header>
   <h1>ระบบข้อตกลงและประเมินผลการปฏิบัติงาน</h1>
-  <span class="sub">ต้นแบบ v14 · TH SarabunPSK · พรีวิวจัดหน้าตรงกับไฟล์ .docx</span>
+  <span class="sub">ต้นแบบ v14</span>
   <span class="spacer"></span>
   <button class="menubtn" id="menuBtn" aria-label="เมนู">☰</button>
   <div id="hdrActions">
@@ -259,7 +277,6 @@ body.mono .sheet .ui{color:#000}
   </div>
   <div class="pane right" id="rp">
     <div class="pbar">
-      <span class="tag">A4 <b>แนวนอน</b> 297 × 210 มม. · TH SarabunPSK 14pt ขนาดจริง · แสดงต่อเนื่องไม่แบ่งหน้า</span>
       <span class="tag live" id="tagLive">พร้อม</span>
       <label class="tag tog"><input type="checkbox" id="tgColor" checked>
         <span class="sw"></span> โหมดช่วยกรอก (สี + เส้นประ)</label>
@@ -267,6 +284,17 @@ body.mono .sheet .ui{color:#000}
         พิมพ์สีน้ำเงินในไฟล์ .docx ด้วย</label>
     </div>
     <div class="sheetwrap" id="sheetwrap"></div>
+  </div>
+</div>
+
+<div class="modal" id="mdConfirm" hidden>
+  <div class="mdbox" role="dialog" aria-modal="true">
+    <h3>ล้างข้อมูลทั้งหมด?</h3>
+    <p>ข้อมูลที่กรอกไว้จะหายทั้งหมด และย้อนกลับไม่ได้</p>
+    <div class="mdact">
+      <button class="sm" id="mdCancel">ยกเลิก</button>
+      <button class="sm danger" id="mdOk">ล้างข้อมูล</button>
+    </div>
   </div>
 </div>
 
@@ -365,13 +393,12 @@ function applyMirrors(){
   const ys=parseInt(String(D.y_start||'').trim(),10);
   if(!isNaN(ys)) put('y_end', String(D.staff_type==='emp' ? ys+1 : ys));
   put('pa_year', D.y_end||'');               // หัวเอกสารใช้ปีสิ้นสุดรอบ
-  put('sig2_name', D.f_name);
-  put('sig2_pos',  D.f_position);
-  // "รศ.ดร.สมชาย (หัวหน้าภาควิชา)" -> ชื่อ = ก่อนวงเล็บ, ตำแหน่ง = ในวงเล็บ
-  const ev=(D.f_evaluator||'').trim();
-  const m=ev.match(/^(.*?)\s*\(([^)]*)\)\s*$/);
-  put('sig1_name', m?m[1]:ev);
-  put('sig1_pos',  m?m[2]:D.sig1_pos);
+  // ชื่อ/ตำแหน่งในช่องลงนาม "ไม่ใช่ช่องกรอก" อีกต่อไป — ดึงจากส่วนที่ 1 ตรงๆ เสมอ
+  // จึงเขียนทับได้เลย ไม่ต้องเช็ค TOUCHED (ไม่มีทางที่ผู้ใช้จะแก้ปลายทางได้)
+  D.sig2_name = D.f_name || '';
+  D.sig2_pos  = D.f_position || '';
+  D.sig1_name = D.f_evaluator || '';
+  D.sig1_pos  = D.f_evaluator_pos || '';
 }
 
 function compute(){
@@ -503,7 +530,7 @@ function setSlider(id,v){
 function sec(id,n,title,cap,color,body){
   return `<section class="sec" id="${id}" style="--c:${color}">
     <div class="hd"><div class="num">${n}</div>
-      <div><h2>${title}</h2><p class="cap">${cap}</p></div></div>
+      <div><h2>${title}</h2>${cap?`<p class="cap">${cap}</p>`:''}</div></div>
     <div class="bd">${body}</div></section>`;
 }
 
@@ -515,7 +542,7 @@ function buildForm(){
     document.getElementById(e.dataset.go).scrollIntoView({behavior:'smooth',block:'start'});});
 
   let h='';
-  h+=sec('s1','1','ข้อมูลส่วนบุคคล','ส่วนที่ 1 ของทั้งสองแบบฟอร์ม — กรอกครั้งเดียวใช้ทั้งสองใบ','#2563eb',`
+  h+=sec('s1','1','ข้อมูลส่วนบุคคล','','#2563eb',`
     <div class="f"><label>คำนำหน้า-ชื่อ-สกุล ผู้รับการประเมิน</label>${tx('f_name')}</div>
     <div class="g2"><div class="f"><label>ตำแหน่ง</label>${tx('f_position')}</div>
       <div class="f"><label>สังกัดภาควิชา / สาขาวิชา</label>
@@ -527,10 +554,10 @@ function buildForm(){
         <input type="text" id="f_dept_other" data-k="f_dept_other" placeholder="ระบุสังกัด"
                style="display:none;margin-top:6px"></div></div>
     <div class="g2">
-      <div class="f"><label>คณะ / เทียบเท่า <span style="color:#9aa3b2">(กำหนดตายตัว)</span></label>
-        <input type="text" id="f_faculty" value="${FACULTY}" readonly></div>
-      <div class="f"><label>ผู้ประเมิน (ผู้บังคับบัญชาชั้นต้น)</label>${tx('f_evaluator','ชื่อ (ตำแหน่ง)')}</div></div>
-    <p class="note">พิมพ์ตำแหน่งผู้ประเมินไว้ในวงเล็บได้ ระบบจะแยกไปใส่ช่อง "ตำแหน่ง" ของลายเซ็นให้เอง</p>
+      <div class="f"><label>ผู้ประเมิน (ผู้บังคับบัญชาชั้นต้น)</label>${tx('f_evaluator')}</div>
+      <div class="f"><label>ตำแหน่งผู้ประเมิน</label>${tx('f_evaluator_pos')}</div></div>
+    <div class="f"><label>คณะ / เทียบเท่า</label>
+      <input type="text" id="f_faculty" value="${FACULTY}" readonly></div>
 
     <div class="sub" style="margin-top:12px">รอบการประเมิน</div>
     <div class="g2">
@@ -547,39 +574,35 @@ function buildForm(){
       <div class="f"><label id="lb_ye">ปี พ.ศ. สิ้นสุดรอบ</label>${tx('y_end','2569')}</div>
       <div class="f"><label>ปี พ.ศ. บนหัวเอกสาร</label>${tx('pa_year','2569')}</div></div>`);
 
-  h+=sec('s2','2','ข้อตกลงภาระงานและตัวชี้วัด','ตาราง 2.1 — ชื่อภาระงานจะไหลไปตาราง 2.2 / 3.1 / แบบรายงานผล อัตโนมัติ','#7c3aed',`
-    <div class="hint">ตัวชี้วัดมีครบ 5 มิติทุกภาระงาน กรอกเฉพาะมิติที่ภาระงานนั้นใช้จริง
-      มิติที่ไม่มีใครกรอกเลยจะถูกบีบให้แคบในเอกสาร แต่คอลัมน์ยังอยู่ครบตามฟอร์ม</div>
+  h+=sec('s2','2','ข้อตกลงภาระงานและตัวชี้วัด','','#7c3aed',`
     <div class="pill" id="wsum"></div><div id="tasks"></div>
     <div style="display:flex;gap:7px"><button class="sm" id="add">+ เพิ่มภาระงาน</button>
       <button class="sm" id="del">− ลบรายการสุดท้าย</button></div>`);
 
-  h+=sec('s3','3','เกณฑ์การให้คะแนน A–E','ตาราง 2.2 — อธิบายว่าคะแนนแต่ละระดับหมายถึงผลงานแบบไหน','#c026d3',
+  h+=sec('s3','3','เกณฑ์การให้คะแนน A–E','','#c026d3',
     `<div id="crit"></div>`);
 
-  h+=sec('s4','4','ลายมือชื่อท้ายข้อตกลง','ชื่อจะดึงมาจากส่วนที่ 1 ให้เอง แก้ทับได้','#0891b2',`
+  h+=sec('s4','4','ลายมือชื่อท้ายข้อตกลง','','#0891b2',`
     <div class="g2">
       <div><div class="sub">ผู้รับการประเมิน</div>
-        <div class="f"><label>ชื่อในวงเล็บ <button class="linkbtn" data-reset="sig2_name,sig2_pos">↺ ใช้ชื่อจากส่วนที่ 1</button></label>${tx('sig2_name')}</div>
-        <div class="f"><label>ตำแหน่ง</label>${tx('sig2_pos')}</div>
+        <div class="f"><label>ชื่อในวงเล็บ</label><div class="ro" id="ro_sig2_name"></div></div>
+        <div class="f"><label>ตำแหน่ง</label><div class="ro" id="ro_sig2_pos"></div></div>
         ${dsel('sig2')}</div>
       <div><div class="sub">ผู้ประเมิน (ผู้บังคับบัญชาชั้นต้น)</div>
-        <div class="f"><label>ชื่อในวงเล็บ <button class="linkbtn" data-reset="sig1_name,sig1_pos">↺ ใช้ชื่อจากส่วนที่ 1</button></label>${tx('sig1_name')}</div>
-        <div class="f"><label>ตำแหน่ง</label>${tx('sig1_pos')}</div>
+        <div class="f"><label>ชื่อในวงเล็บ</label><div class="ro" id="ro_sig1_name"></div></div>
+        <div class="f"><label>ตำแหน่ง</label><div class="ro" id="ro_sig1_pos"></div></div>
         ${dsel('sig1')}</div>
     </div>`);
 
-  h+=sec('s5','5','ผลการประเมิน','ส่วนที่ 3.1 – 3.3 · ทุกช่องเลื่อนได้ ล็อกเพดานตามฟอร์ม','#d97706',`
+  h+=sec('s5','5','ผลการประเมิน','','#d97706',`
     <div class="sub">3.1 การประเมินผลงาน (Performance)</div>
-    <div class="hint">คอลัมน์ (5) = (4) × (2) คูณให้อัตโนมัติ · รวมทั้งหมดแล้วเทียบเป็นน้ำหนัก 80%</div>
     <div id="perf"></div>
     <div class="sub">3.2 สมรรถนะหลัก (Core Competency)</div>
-    <div class="hint">ให้ 0–10 ต่อข้อ · ระบบคูณคะแนนเต็ม 10 แล้วรวม (เต็ม 700) → คิดเป็นน้ำหนัก 20%</div>
     <div id="cc"></div>
-    <div class="sub">3.3 FC / MC <span style="font-weight:400;color:#69707d">(ไม่เข้าสูตรสรุป)</span></div>
+    <div class="sub">3.3 FC / MC</div>
     <div id="fcmc"></div>`);
 
-  h+=sec('s6','6','สรุปผล + ความเห็นคณะกรรมการ','ส่วนที่ 4 คำนวณอัตโนมัติ · ส่วนที่ 5 กรอกเอง','#16a34a',`
+  h+=sec('s6','6','สรุปผล + ความเห็นคณะกรรมการ','','#16a34a',`
     <div class="sum" id="sum4"></div>
     <div class="sub">ส่วนที่ 5 ความเห็นและข้อเสนอแนะ</div>
     <div class="f">${ta('comment','ความเห็นและข้อเสนอแนะเพื่อการพัฒนาและปรับปรุงงาน')}</div>
@@ -590,12 +613,11 @@ function buildForm(){
       <div><div class="f"><label>กรรมการ (3)</label>${tx('sig6_name')}</div>${dsel('sig6','วันที่ลงนาม')}</div>
     </div>`);
 
-  h+=sec('s7','7','แบบรายงานผลการปฏิบัติงาน','เอกสารใบที่สอง — รายงานผลจริง + ประเมินตนเอง','#0ea5e9',
+  h+=sec('s7','7','แบบรายงานผลการปฏิบัติงาน','','#0ea5e9',
     `<div id="rep"></div>
      <div class="sub">ผลลัพธ์</div>
      <button class="sm" id="json">ดาวน์โหลด payload JSON</button><div id="status"></div>
-     <p class="note">ปุ่มสร้าง .docx ทำงานจริงในเบราว์เซอร์ — แกะ zip → ลบแถวที่ไม่ใช้ → แทนค่า
-       → คำนวณความกว้าง (พร้อมแก้ tblW ที่ทำให้ตารางล้น) → บีบกลับเป็น .docx</p>`);
+`);
 
   document.getElementById('form').innerHTML=h;
   document.getElementById('add').onclick=()=>{if(N<MAXTASK){N++;buildRows();refresh();}};
@@ -612,8 +634,8 @@ function buildRows(){
   for(let i=1;i<=N;i++){
     h+=`<div class="row"><h3><span class="n">${i}</span> ภาระงานที่ ${i}</h3>
       <div class="f"><label>ภาระงานที่ทำข้อตกลงการปฏิบัติงาน</label>${ta('t'+i+'_task')}</div>
-      <div class="f"><label>ร้อยละ (น้ำหนัก) — รวมทุกข้อต้องได้ 100</label>${sl('t'+i+'_w',0,100,1,'',5)}</div>`;
-    h+=`<div class="f"><label>ตัวชี้วัดเป้าหมายความสำเร็จ — ติ๊กมิติที่ใช้วัดภาระงานนี้ (เลือกได้หลายมิติ)</label>
+      <div class="f"><label>ร้อยละ (น้ำหนัก)</label>${sl('t'+i+'_w',0,100,1,'',5)}</div>`;
+    h+=`<div class="f"><label>ตัวชี้วัดเป้าหมายความสำเร็จ</label>
       <div class="dims">`+DIMS.map((nm,j)=>
         `<label class="dim"><input type="checkbox" id="t${i}_d${j+1}" data-k="t${i}_d${j+1}"><span>${nm}</span></label>`
       ).join('')+`</div></div>`;
@@ -911,6 +933,8 @@ function doRefresh(){
       if(el) el.textContent=d['t'+i+'_task']?(i+'. '+d['t'+i+'_task']):('ภาระงานที่ '+i+' (ยังไม่ได้ตั้งชื่อ)');});
   }
   for(let i=1;i<=7;i++){const e=document.getElementById('ccx'+i); if(e)e.value=d['ccx'+i]||'';}
+  ['sig1_name','sig1_pos','sig2_name','sig2_pos'].forEach(k=>{
+    const e=document.getElementById('ro_'+k); if(e) e.textContent=d[k]||'';});
 
   const ws=document.getElementById('wsum');
   const segs=[]; for(let i=1;i<=N;i++){const v=nu(D['t'+i+'_w']);
@@ -958,7 +982,7 @@ function updateSteps(d){
   const filled=(arr)=>arr.filter(k=>String(D[k]==null?'':D[k]).trim()!=='').length;
   const t=[];for(let i=1;i<=N;i++)t.push('t'+i+'_task');
   const set={s1:[['f_name','f_position','f_dept','f_faculty','f_evaluator','pa_year']],
-             s2:[t],s3:[[]],s4:[['sig1_name','sig2_name']],
+             s2:[t],s3:[[]],s4:[['sig2_d','sig1_d']],
              s5:[[].concat(Array.from({length:N},(_,i)=>'p'+(i+1)+'_com'),Array.from({length:7},(_,i)=>'cc'+(i+1)))],
              s6:[['comment']],s7:[Array.from({length:N},(_,i)=>'r'+(i+1)+'_report')]};
   for(const k in set){const a=set[k][0];const e=document.getElementById('dn_'+k);
@@ -1418,7 +1442,7 @@ async function gen(which,fname){
 document.getElementById('btnGen1').onclick=()=>gen('form1','แบบข้อตกลงและประเมินผล.docx');
 document.getElementById('btnGen2').onclick=()=>gen('form2','แบบรายงานผลการปฏิบัติงาน.docx');
 
-const DEMO={"f_name": "ผู้ช่วยศาสตราจารย์ ดร.ภูวิช ตันเจริญรัตน์", "f_position": "ผู้ช่วยศาสตราจารย์", "f_dept": "สาขาวิชาดนตรีศึกษา (Music Education)", "f_faculty": "วิทยาลัยดุริยางคศิลป์ มหาวิทยาลัยมหิดล", "f_evaluator": "รองศาสตราจารย์ ดร.สมชาย วัฒนกิจโกศล (ประธานหลักสูตร)", "staff_type": "emp", "round_no": "1", "y_start": "2568", "y_end": "2569", "pa_year": "2569", "_n": 5, "t1_task": "การจัดการเรียนการสอนรายวิชาปฏิบัติเครื่องมือเอก (เปียโน) และรายวิชาทฤษฎีดนตรีตะวันตก รวมถึงการควบคุมการแสดงเดี่ยวของนักศึกษา (Junior / Senior Recital)", "t1_w": "30", "t1_d1": "1", "t1_d2": "1", "t2_task": "การสร้างสรรค์ผลงานทางดนตรี — การแสดงเดี่ยว การประพันธ์เพลง และการบันทึกเสียง พร้อมเผยแพร่สู่สาธารณะ", "t2_w": "25", "t2_d1": "1", "t2_d2": "1", "t3_task": "ผลงานวิชาการด้านดนตรี — บทความวิจัยหรือบทความวิชาการตีพิมพ์ในวารสารระดับชาติหรือนานาชาติ", "t3_w": "15", "t3_d3": "1", "t3_d1": "1", "t3_d2": "1", "t4_task": "งานบริการวิชาการ — วิทยากร กรรมการตัดสินการประกวดดนตรี และโครงการดนตรีเพื่อชุมชน", "t4_w": "20", "t4_d5": "1", "t4_d1": "1", "t4_d2": "", "t5_task": "งานบริหารในฐานะประธานหลักสูตรและงานประกันคุณภาพการศึกษาระดับหลักสูตร", "t5_w": "10", "t5_d4": "1", "t5_d3": "1", "t5_d1": "1", "t5_d2": "", "k1_A": "สอนเกินเกณฑ์ และผลประเมิน ≥ 4.60", "k1_B": "สอนตามเกณฑ์ และผลประเมิน 4.20-4.59", "k1_C": "สอนต่ำกว่าเกณฑ์เล็กน้อย หรือผลประเมิน 3.80-4.19", "k1_D": "สอนต่ำกว่าเกณฑ์มาก หรือผลประเมิน 3.40-3.79", "k1_E": "ไม่ครบภาระการสอน หรือผลประเมิน < 3.40", "k2_A": "ผลงานสร้างสรรค์ ≥ 5 ชิ้น หรือมีเวทีนานาชาติ", "k2_B": "ผลงาน 3-4 ชิ้น มีแสดงเดี่ยวเต็มรูปแบบ 1 ครั้ง", "k2_C": "ผลงาน 1-2 ชิ้น", "k2_D": "อยู่ระหว่างเตรียมการแสดง/บันทึกเสียง", "k2_E": "ไม่มีผลงานสร้างสรรค์", "k3_A": "ตีพิมพ์ ≥ 2 เรื่อง หรือฐานนานาชาติ", "k3_B": "ตีพิมพ์ 1 เรื่องใน TCI กลุ่ม 1", "k3_C": "ตีพิมพ์ 1 เรื่องใน TCI กลุ่ม 2", "k3_D": "อยู่ระหว่างพิจารณาของวารสาร", "k3_E": "ไม่มีผลงานตีพิมพ์", "k4_A": "≥ 10 ครั้ง และความพึงพอใจ ≥ 90%", "k4_B": "6-9 ครั้ง และความพึงพอใจ ≥ 85%", "k4_C": "3-5 ครั้ง", "k4_D": "1-2 ครั้ง", "k4_E": "ไม่มี", "k5_A": "ครบทุกภารกิจ ก่อนกำหนด ผลระดับดีมาก", "k5_B": "ครบทุกภารกิจ ตรงกำหนด ผลระดับดี", "k5_C": "ครบภารกิจหลัก ล่าช้าเล็กน้อย", "k5_D": "ไม่ครบภารกิจหลัก", "k5_E": "ไม่ดำเนินการ", "p1_sup": "9", "p1_com": "9", "p2_sup": "8", "p2_com": "8", "p3_sup": "7", "p3_com": "6", "p4_sup": "9", "p4_com": "9", "p5_sup": "8", "p5_com": "8", "cc1": "9", "cc2": "8", "cc3": "9", "cc4": "10", "cc5": "8", "cc6": "7", "cc7": "8", "fc1_name": "ทักษะการปฏิบัติดนตรีขั้นสูง", "fc2_name": "ความรู้ทฤษฎีดนตรีและการวิเคราะห์บทเพลง", "fc3_name": "การถ่ายทอดและการสอนดนตรี", "fc4_name": "การสร้างสรรค์ผลงานและการแสดง", "fc1": "88", "fc2": "90", "fc3": "92", "fc4": "85", "mc1": "80", "mc2": "78", "mc3": "82", "mc4": "75", "mc5": "88", "mc6": "80", "mc7": "79", "mc8": "85", "mc9": "83", "mc10": "81", "r1_report": "ปีการศึกษา 2568 รับผิดชอบสอนปฏิบัติเปียโนเครื่องมือเอก 14 คน (เกินเป้าหมาย 12 คน) และสอนบรรยายรายวิชาทฤษฎีดนตรีตะวันตก 52 ชั่วโมง สูงกว่าเป้าหมาย 45 ชั่วโมง ควบคุมการแสดงเดี่ยว Junior Recital 3 คน และ Senior Recital 2 คน รวม 5 คน สอบผ่านตามเกณฑ์ทุกคน โดยมี 1 คนได้รับคะแนนระดับดีเยี่ยมจากคณะกรรมการ ผลประเมินการสอนโดยนักศึกษาเฉลี่ย 4.58 จากคะแนนเต็ม 5.00 หลักฐาน: ตารางสอนจากงานบริการการศึกษา, รายงานผลประเมินการสอนออนไลน์, สูจิบัตรและผลการสอบ Recital", "r1_self": "9", "r2_report": "สร้างสรรค์และเผยแพร่ผลงาน 4 ชิ้นในรอบการประเมิน ได้แก่ (1) การแสดงเดี่ยวเปียโนเต็มรูปแบบ ณ หอแสดงดนตรี วิทยาลัยดุริยางคศิลป์ (2) บทประพันธ์สำหรับเปียโนและเครื่องสาย เผยแพร่ในงานประชุมวิชาการดนตรีระดับชาติ (3) การบันทึกเสียงอัลบั้มร่วมกับวงดุริยางค์ของวิทยาลัย (4) การแสดงร่วมในเทศกาลดนตรีนานาชาติที่ประเทศสิงคโปร์ หลักฐาน: สูจิบัตร, บันทึกวีดิทัศน์การแสดง, หนังสือเชิญจากผู้จัดเทศกาล", "r2_self": "9", "r3_report": "ตีพิมพ์บทความวิจัย 1 เรื่อง เรื่อง 'การพัฒนารูปแบบการสอนปฏิบัติเปียโนสำหรับผู้เรียนระดับกลาง' ในวารสารดนตรีระดับชาติ ฐาน TCI กลุ่ม 2 ซึ่งต่ำกว่าเป้าหมายที่ตั้งไว้ว่าต้องเป็นกลุ่ม 1 อีก 1 เรื่องอยู่ระหว่างการพิจารณาของวารสารในฐาน Scopus หลักฐาน: สำเนาบทความตีพิมพ์, หนังสือตอบรับจากบรรณาธิการ", "r3_self": "6", "r4_report": "เป็นวิทยากรอบรมครูดนตรี 4 ครั้ง และกรรมการตัดสินการประกวดดนตรีระดับภูมิภาค 4 ครั้ง รวม 8 ครั้ง พร้อมร่วมโครงการดนตรีเพื่อชุมชนในพื้นที่อำเภอพุทธมณฑล ครอบคลุมโรงเรียน 6 แห่ง นักเรียนเข้าร่วม 320 คน ผลประเมินความพึงพอใจเฉลี่ยร้อยละ 92.6 หลักฐาน: หนังสือเชิญวิทยากร, คำสั่งแต่งตั้งกรรมการตัดสิน, แบบสรุปผลประเมินโครงการ", "r4_self": "9", "r5_report": "จัดประชุมคณะกรรมการบริหารหลักสูตร 7 ครั้ง จัดทำรายงานการประชุมครบทุกครั้งภายใน 7 วันทำการ ติดตามมติแล้วเสร็จร้อยละ 100 รายงานการประเมินตนเองระดับหลักสูตร (SAR) ส่งตรงกำหนด ผลการตรวจประเมินคุณภาพภายในระดับดีมาก (4.32) หลักฐาน: รายงานการประชุมทั้ง 7 ครั้ง, SAR หลักสูตร, รายงานผลการตรวจประเมิน", "r5_self": "8", "sig1_name": "รศ. ดร.สมชาย วัฒนกิจโกศล", "sig1_pos": "ประธานหลักสูตร", "sig1_d": "15", "sig1_m": "ส.ค.", "sig1_y": "2569", "sig2_name": "ผศ. ดร.ภูวิช ตันเจริญรัตน์", "sig2_pos": "ผู้ช่วยศาสตราจารย์", "sig2_d": "15", "sig2_m": "ส.ค.", "sig2_y": "2569", "comment": "ผลการปฏิบัติงานอยู่ในเกณฑ์ดีมาก โดดเด่นด้านการสร้างสรรค์ผลงานและการสอนปฏิบัติ ควรผลักดันผลงานวิชาการสู่วารสาร TCI กลุ่ม 1 หรือฐานนานาชาติให้มากขึ้นในรอบถัดไป", "sig3_name": "ศ. ดร.วิชัย ประสิทธิ์ชัย", "sig3_d": "20", "sig3_m": "ส.ค.", "sig3_y": "2569", "sig4_name": "รศ. ดร.สุนีย์ ภักดีวงศ์", "sig4_d": "20", "sig4_m": "ส.ค.", "sig4_y": "2569"};
+const DEMO={"f_name": "ผู้ช่วยศาสตราจารย์ ดร.ภูวิช ตันเจริญรัตน์", "f_position": "ผู้ช่วยศาสตราจารย์", "f_dept": "สาขาวิชาดนตรีศึกษา (Music Education)", "f_faculty": "วิทยาลัยดุริยางคศิลป์ มหาวิทยาลัยมหิดล", "f_evaluator": "รองศาสตราจารย์ ดร.สมชาย วัฒนกิจโกศล", "f_evaluator_pos": "ประธานหลักสูตร", "staff_type": "emp", "round_no": "1", "y_start": "2568", "y_end": "2569", "pa_year": "2569", "_n": 5, "t1_task": "การจัดการเรียนการสอนรายวิชาปฏิบัติเครื่องมือเอก (เปียโน) และรายวิชาทฤษฎีดนตรีตะวันตก รวมถึงการควบคุมการแสดงเดี่ยวของนักศึกษา (Junior / Senior Recital)", "t1_w": "30", "t1_d1": "1", "t1_d2": "1", "t2_task": "การสร้างสรรค์ผลงานทางดนตรี — การแสดงเดี่ยว การประพันธ์เพลง และการบันทึกเสียง พร้อมเผยแพร่สู่สาธารณะ", "t2_w": "25", "t2_d1": "1", "t2_d2": "1", "t3_task": "ผลงานวิชาการด้านดนตรี — บทความวิจัยหรือบทความวิชาการตีพิมพ์ในวารสารระดับชาติหรือนานาชาติ", "t3_w": "15", "t3_d3": "1", "t3_d1": "1", "t3_d2": "1", "t4_task": "งานบริการวิชาการ — วิทยากร กรรมการตัดสินการประกวดดนตรี และโครงการดนตรีเพื่อชุมชน", "t4_w": "20", "t4_d5": "1", "t4_d1": "1", "t4_d2": "", "t5_task": "งานบริหารในฐานะประธานหลักสูตรและงานประกันคุณภาพการศึกษาระดับหลักสูตร", "t5_w": "10", "t5_d4": "1", "t5_d3": "1", "t5_d1": "1", "t5_d2": "", "k1_A": "สอนเกินเกณฑ์ และผลประเมิน ≥ 4.60", "k1_B": "สอนตามเกณฑ์ และผลประเมิน 4.20-4.59", "k1_C": "สอนต่ำกว่าเกณฑ์เล็กน้อย หรือผลประเมิน 3.80-4.19", "k1_D": "สอนต่ำกว่าเกณฑ์มาก หรือผลประเมิน 3.40-3.79", "k1_E": "ไม่ครบภาระการสอน หรือผลประเมิน < 3.40", "k2_A": "ผลงานสร้างสรรค์ ≥ 5 ชิ้น หรือมีเวทีนานาชาติ", "k2_B": "ผลงาน 3-4 ชิ้น มีแสดงเดี่ยวเต็มรูปแบบ 1 ครั้ง", "k2_C": "ผลงาน 1-2 ชิ้น", "k2_D": "อยู่ระหว่างเตรียมการแสดง/บันทึกเสียง", "k2_E": "ไม่มีผลงานสร้างสรรค์", "k3_A": "ตีพิมพ์ ≥ 2 เรื่อง หรือฐานนานาชาติ", "k3_B": "ตีพิมพ์ 1 เรื่องใน TCI กลุ่ม 1", "k3_C": "ตีพิมพ์ 1 เรื่องใน TCI กลุ่ม 2", "k3_D": "อยู่ระหว่างพิจารณาของวารสาร", "k3_E": "ไม่มีผลงานตีพิมพ์", "k4_A": "≥ 10 ครั้ง และความพึงพอใจ ≥ 90%", "k4_B": "6-9 ครั้ง และความพึงพอใจ ≥ 85%", "k4_C": "3-5 ครั้ง", "k4_D": "1-2 ครั้ง", "k4_E": "ไม่มี", "k5_A": "ครบทุกภารกิจ ก่อนกำหนด ผลระดับดีมาก", "k5_B": "ครบทุกภารกิจ ตรงกำหนด ผลระดับดี", "k5_C": "ครบภารกิจหลัก ล่าช้าเล็กน้อย", "k5_D": "ไม่ครบภารกิจหลัก", "k5_E": "ไม่ดำเนินการ", "p1_sup": "9", "p1_com": "9", "p2_sup": "8", "p2_com": "8", "p3_sup": "7", "p3_com": "6", "p4_sup": "9", "p4_com": "9", "p5_sup": "8", "p5_com": "8", "cc1": "9", "cc2": "8", "cc3": "9", "cc4": "10", "cc5": "8", "cc6": "7", "cc7": "8", "fc1_name": "ทักษะการปฏิบัติดนตรีขั้นสูง", "fc2_name": "ความรู้ทฤษฎีดนตรีและการวิเคราะห์บทเพลง", "fc3_name": "การถ่ายทอดและการสอนดนตรี", "fc4_name": "การสร้างสรรค์ผลงานและการแสดง", "fc1": "88", "fc2": "90", "fc3": "92", "fc4": "85", "mc1": "80", "mc2": "78", "mc3": "82", "mc4": "75", "mc5": "88", "mc6": "80", "mc7": "79", "mc8": "85", "mc9": "83", "mc10": "81", "r1_report": "ปีการศึกษา 2568 รับผิดชอบสอนปฏิบัติเปียโนเครื่องมือเอก 14 คน (เกินเป้าหมาย 12 คน) และสอนบรรยายรายวิชาทฤษฎีดนตรีตะวันตก 52 ชั่วโมง สูงกว่าเป้าหมาย 45 ชั่วโมง ควบคุมการแสดงเดี่ยว Junior Recital 3 คน และ Senior Recital 2 คน รวม 5 คน สอบผ่านตามเกณฑ์ทุกคน โดยมี 1 คนได้รับคะแนนระดับดีเยี่ยมจากคณะกรรมการ ผลประเมินการสอนโดยนักศึกษาเฉลี่ย 4.58 จากคะแนนเต็ม 5.00 หลักฐาน: ตารางสอนจากงานบริการการศึกษา, รายงานผลประเมินการสอนออนไลน์, สูจิบัตรและผลการสอบ Recital", "r1_self": "9", "r2_report": "สร้างสรรค์และเผยแพร่ผลงาน 4 ชิ้นในรอบการประเมิน ได้แก่ (1) การแสดงเดี่ยวเปียโนเต็มรูปแบบ ณ หอแสดงดนตรี วิทยาลัยดุริยางคศิลป์ (2) บทประพันธ์สำหรับเปียโนและเครื่องสาย เผยแพร่ในงานประชุมวิชาการดนตรีระดับชาติ (3) การบันทึกเสียงอัลบั้มร่วมกับวงดุริยางค์ของวิทยาลัย (4) การแสดงร่วมในเทศกาลดนตรีนานาชาติที่ประเทศสิงคโปร์ หลักฐาน: สูจิบัตร, บันทึกวีดิทัศน์การแสดง, หนังสือเชิญจากผู้จัดเทศกาล", "r2_self": "9", "r3_report": "ตีพิมพ์บทความวิจัย 1 เรื่อง เรื่อง 'การพัฒนารูปแบบการสอนปฏิบัติเปียโนสำหรับผู้เรียนระดับกลาง' ในวารสารดนตรีระดับชาติ ฐาน TCI กลุ่ม 2 ซึ่งต่ำกว่าเป้าหมายที่ตั้งไว้ว่าต้องเป็นกลุ่ม 1 อีก 1 เรื่องอยู่ระหว่างการพิจารณาของวารสารในฐาน Scopus หลักฐาน: สำเนาบทความตีพิมพ์, หนังสือตอบรับจากบรรณาธิการ", "r3_self": "6", "r4_report": "เป็นวิทยากรอบรมครูดนตรี 4 ครั้ง และกรรมการตัดสินการประกวดดนตรีระดับภูมิภาค 4 ครั้ง รวม 8 ครั้ง พร้อมร่วมโครงการดนตรีเพื่อชุมชนในพื้นที่อำเภอพุทธมณฑล ครอบคลุมโรงเรียน 6 แห่ง นักเรียนเข้าร่วม 320 คน ผลประเมินความพึงพอใจเฉลี่ยร้อยละ 92.6 หลักฐาน: หนังสือเชิญวิทยากร, คำสั่งแต่งตั้งกรรมการตัดสิน, แบบสรุปผลประเมินโครงการ", "r4_self": "9", "r5_report": "จัดประชุมคณะกรรมการบริหารหลักสูตร 7 ครั้ง จัดทำรายงานการประชุมครบทุกครั้งภายใน 7 วันทำการ ติดตามมติแล้วเสร็จร้อยละ 100 รายงานการประเมินตนเองระดับหลักสูตร (SAR) ส่งตรงกำหนด ผลการตรวจประเมินคุณภาพภายในระดับดีมาก (4.32) หลักฐาน: รายงานการประชุมทั้ง 7 ครั้ง, SAR หลักสูตร, รายงานผลการตรวจประเมิน", "r5_self": "8", "sig1_d": "15", "sig1_m": "ส.ค.", "sig1_y": "2569", "sig2_d": "15", "sig2_m": "ส.ค.", "sig2_y": "2569", "comment": "ผลการปฏิบัติงานอยู่ในเกณฑ์ดีมาก โดดเด่นด้านการสร้างสรรค์ผลงานและการสอนปฏิบัติ ควรผลักดันผลงานวิชาการสู่วารสาร TCI กลุ่ม 1 หรือฐานนานาชาติให้มากขึ้นในรอบถัดไป", "sig3_name": "ศ. ดร.วิชัย ประสิทธิ์ชัย", "sig3_d": "20", "sig3_m": "ส.ค.", "sig3_y": "2569", "sig4_name": "รศ. ดร.สุนีย์ ภักดีวงศ์", "sig4_d": "20", "sig4_m": "ส.ค.", "sig4_y": "2569"};
 function loadData(src,n){
   Object.keys(D).forEach(k=>delete D[k]); TOUCHED.clear(); ACTIVE=null;
   Object.assign(D,src); N=n; D.f_faculty=FACULTY;
@@ -1426,8 +1450,46 @@ function loadData(src,n){
   Object.keys(D).forEach(k=>setSlider(k,D[k]));
   doRefresh();
 }
-document.getElementById('btnDemo').onclick=()=>loadData(DEMO,DEMO._n||5);
-document.getElementById('btnClear').onclick=()=>loadData({staff_type:'emp',round_no:'1'},1);
+/* ---------- ข้อมูลตัวอย่างเป็นสวิตช์ เปิดดูแล้วปิดกลับมาข้อมูลเดิมได้ ----------
+   ตอนเปิด: เก็บของผู้ใช้ไว้ใน STASH ก่อน แล้วค่อยโหลดตัวอย่างทับ
+   ตอนปิด: คืนของเดิมกลับมาให้ครบ รวม TOUCHED ด้วย ไม่งั้นช่องที่เคยแก้เองจะโดน auto-copy เขียนทับ
+   (สิ่งที่แก้ระหว่างเปิดโหมดตัวอย่างจะไม่ถูกเก็บ ถือเป็นข้อมูลตัวอย่างล้วน) */
+let DEMO_ON=false, STASH=null;
+function paintDemoBtn(){
+  const b=document.getElementById('btnDemo');
+  b.textContent = DEMO_ON ? 'ปิดข้อมูลตัวอย่าง' : 'ข้อมูลตัวอย่าง';
+  b.classList.toggle('on',DEMO_ON);
+}
+function setDemo(on){
+  if(on===DEMO_ON) return;
+  if(on){
+    STASH={d:Object.assign({},D), n:N, touched:Array.from(TOUCHED)};
+    loadData(DEMO,DEMO._n||5);
+  }else{
+    const st=STASH||{d:{staff_type:'emp',round_no:'1'},n:1,touched:[]};
+    loadData(st.d,st.n);
+    st.touched.forEach(k=>TOUCHED.add(k));
+    STASH=null;
+  }
+  DEMO_ON=on; paintDemoBtn();
+}
+document.getElementById('btnDemo').onclick=()=>setDemo(!DEMO_ON);
+
+/* ---------- ล้างข้อมูล: ต้องยืนยันก่อนเสมอ ---------- */
+const MD=document.getElementById('mdConfirm');
+const mdClose=()=>{MD.hidden=true;};
+document.getElementById('btnClear').onclick=()=>{
+  document.body.classList.remove('m-menu');       // ปิดเมนูมือถือก่อน ไม่งั้นบังกล่อง
+  MD.hidden=false; document.getElementById('mdCancel').focus();
+};
+document.getElementById('mdCancel').onclick=mdClose;
+MD.onclick=e=>{ if(e.target===MD) mdClose(); };
+document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&!MD.hidden) mdClose(); });
+document.getElementById('mdOk').onclick=()=>{
+  mdClose();
+  DEMO_ON=false; STASH=null; paintDemoBtn();
+  loadData({staff_type:'emp',round_no:'1'},1);
+};
 /* ---------- มือถือ: เมนู ☰ และการสลับ กรอกข้อมูล / ดูเอกสาร ---------- */
 document.getElementById('menuBtn').onclick=e=>{
   e.stopPropagation(); document.body.classList.toggle('m-menu');
@@ -1457,7 +1519,7 @@ document.querySelectorAll('#mbar button').forEach(b=>b.onclick=()=>showPane(b.da
 
 D.staff_type='emp'; D.round_no='1';
 buildForm();
-document.getElementById('btnDemo').click();
+doRefresh();          // เริ่มที่ฟอร์มเปล่า ใครอยากดูตัวอย่างค่อยกดเอง
 </script>
 </body>
 </html>
