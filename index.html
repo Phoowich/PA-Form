@@ -33,7 +33,9 @@ button.sm{padding:4px 9px;font-size:11.5px}
 .wrap{display:grid;grid-template-columns:minmax(410px,.86fr) minmax(560px,1.14fr)}
 
 /* ---------- แถบขั้นตอน ---------- */
-.steps{position:sticky;top:41px;z-index:50;background:rgba(236,239,243,.96);
+/* 41px คือความสูงแถบหัวที่เดาไว้ตอนแรก ของจริง 57px ชิปเลยโดนแถบหัวบังส่วนบนไปตลอด
+   --hdrH วัดจากของจริงด้วย JS ทั้งเดสก์ท็อปและมือถือ */
+.steps{position:sticky;top:var(--hdrH,41px);z-index:50;background:rgba(236,239,243,.96);
        backdrop-filter:blur(8px);border-bottom:1px solid var(--line);
        padding:8px 16px;display:flex;gap:5px;overflow-x:auto;scrollbar-width:none}
 .steps::-webkit-scrollbar{display:none}
@@ -46,7 +48,7 @@ button.sm{padding:4px 9px;font-size:11.5px}
 .steps .st .done{font-size:10px;color:var(--ok)}
 
 .pane{padding:14px 16px 60vh}
-.pane.right{position:sticky;top:41px;height:calc(100vh - 41px);overflow:auto;
+.pane.right{position:sticky;top:var(--hdrH,41px);height:calc(100vh - var(--hdrH,41px));overflow:auto;
             background:#c9ced6;border-left:1px solid #b9bfc9;padding:12px}
 
 /* ---------- การ์ดของแต่ละส่วน ---------- */
@@ -150,6 +152,12 @@ body.mono .sheet .pv.blank::after{display:none}
 .sheet .fld{border-bottom:1px dotted #666;padding:0 2mm;min-width:30mm;display:inline-block}
 .sheet .row2{display:grid;grid-template-columns:1fr 1fr;gap:6mm;margin-top:2.4mm}
 .sheet .ctr{text-align:center}
+/* ชื่อในวงเล็บต้องอยู่กึ่งกลาง "ใต้เส้นประ" ไม่ใช่กึ่งกลางคอลัมน์ (ให้ตรงกับที่ .docx ทำ)
+   ความกว้างกล่องยึดตามเส้นประอย่างเดียว ::after จองบรรทัดที่สองไว้
+   แล้ววางชื่อแบบ absolute ทับลงไป ชื่อยาวแค่ไหนก็ไม่ดันเส้นประให้ขยับ */
+.sheet .sigw{display:inline-block;vertical-align:top;position:relative}
+.sheet .sigw::after{content:'\00a0';display:block}
+.sheet .sigw .sign{position:absolute;bottom:0;left:50%;transform:translateX(-50%);white-space:nowrap}
 table.doc{border-collapse:collapse;table-layout:fixed;width:100%}
 table.doc th,table.doc td{border:1px solid #000;padding:0 1.9mm;font-size:14pt;line-height:normal;
       vertical-align:top;word-wrap:break-word;overflow-wrap:anywhere}
@@ -196,7 +204,9 @@ body.mono .sheet .ui{color:#000}
   #hdrActions button{width:100%;text-align:center;padding:10px 12px;font-size:13px}
 
   .wrap{display:block}
-  .steps{top:0;padding:7px 10px}
+  /* แถบหัวก็ sticky top:0 เหมือนกัน ถ้าให้แถบขั้นตอน top:0 ด้วย มันจะไปซ่อนอยู่ "ใต้" แถบหัว
+     ความสูงแถบหัวบนมือถือไม่คงที่ (ชื่อยาว/สั้น) จึงวัดด้วย JS แล้วส่งมาเป็น --hdrH */
+  .steps{top:var(--hdrH,46px);padding:7px 10px}
   .pane{padding:12px 11px 104px}
   .pane.right{position:static;height:auto;overflow:visible;border-left:0;
               border-top:1px solid #b9bfc9;padding:10px 10px 104px}
@@ -438,6 +448,30 @@ const esc=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;');
 const nl2br=s=>esc(String(s==null?'':s).replace(/\r\n/g,'\n').replace(/\r/g,'\n')).replace(/\n/g,'<br>');
 const ta=(id,ph)=>`<textarea id="${id}" data-k="${id}" placeholder="${ph||''}"></textarea>`;
 const tx=(id,ph)=>`<input type="text" id="${id}" data-k="${id}" placeholder="${ph||''}">`;
+/** ชุดเลือกวันที่ วัน/เดือน/พ.ศ. เป็นดรอปดาวน์ไทยล้วน
+ *  เก็บลง state เป็น 3 คีย์เดิม (sigN_d / sigN_m / sigN_y) เอกสารและ .docx จึงไม่ต้องแก้อะไรเลย */
+const TH_MONTHS=['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
+function beYears(){
+  const now=new Date().getFullYear()+543;          // ปีปัจจุบันเป็น พ.ศ.
+  const ys=[]; for(let y=now-2;y<=now+3;y++) ys.push(String(y));
+  return ys;
+}
+const opt=(v,label,cur)=>`<option value="${v}"${String(cur||'')===String(v)?' selected':''}>${label}</option>`;
+function dsel(k,label){
+  const days=['<option value="">—</option>'];
+  for(let i=1;i<=31;i++) days.push(opt(String(i),String(i),D[k+'_d']));
+  const mons=['<option value="">—</option>'].concat(TH_MONTHS.map(m=>opt(m,m,D[k+'_m'])));
+  const yrs=['<option value="">—</option>'];
+  const list=beYears(); const cur=D[k+'_y'];
+  if(cur&&list.indexOf(String(cur))<0) list.unshift(String(cur));   // ค่าเดิมนอกช่วง ต้องไม่หาย
+  list.forEach(y=>yrs.push(opt(y,y,cur)));
+  return `<div class="f"><label>${label||'วันที่ลงนาม'}</label>
+    <div class="g3">
+      <select id="${k}_d" data-k="${k}_d">${days.join('')}</select>
+      <select id="${k}_m" data-k="${k}_m">${mons.join('')}</select>
+      <select id="${k}_y" data-k="${k}_y">${yrs.join('')}</select>
+    </div></div>`;
+}
 /** ตัวเลื่อน + ช่องตัวเลข ผูกกัน ล็อกเพดานตามที่กำหนด */
 const sl=(id,min,max,step,cap,rstep)=>`<div class="sl" id="sl_${id}">
    <input type="range" id="${id}__r" min="${min}" max="${max}" step="${rstep||step}" value="0">
@@ -528,15 +562,11 @@ function buildForm(){
       <div><div class="sub">ผู้รับการประเมิน</div>
         <div class="f"><label>ชื่อในวงเล็บ <button class="linkbtn" data-reset="sig2_name,sig2_pos">↺ ใช้ชื่อจากส่วนที่ 1</button></label>${tx('sig2_name')}</div>
         <div class="f"><label>ตำแหน่ง</label>${tx('sig2_pos')}</div>
-        <div class="g3"><div class="f"><label>วัน</label>${tx('sig2_d')}</div>
-          <div class="f"><label>เดือน</label>${tx('sig2_m')}</div>
-          <div class="f"><label>พ.ศ.</label>${tx('sig2_y')}</div></div></div>
+        ${dsel('sig2')}</div>
       <div><div class="sub">ผู้ประเมิน (ผู้บังคับบัญชาชั้นต้น)</div>
         <div class="f"><label>ชื่อในวงเล็บ <button class="linkbtn" data-reset="sig1_name,sig1_pos">↺ ใช้ชื่อจากส่วนที่ 1</button></label>${tx('sig1_name')}</div>
         <div class="f"><label>ตำแหน่ง</label>${tx('sig1_pos')}</div>
-        <div class="g3"><div class="f"><label>วัน</label>${tx('sig1_d')}</div>
-          <div class="f"><label>เดือน</label>${tx('sig1_m')}</div>
-          <div class="f"><label>พ.ศ.</label>${tx('sig1_y')}</div></div></div>
+        ${dsel('sig1')}</div>
     </div>`);
 
   h+=sec('s5','5','ผลการประเมิน','ส่วนที่ 3.1 – 3.3 · ทุกช่องเลื่อนได้ ล็อกเพดานตามฟอร์ม','#d97706',`
@@ -554,10 +584,10 @@ function buildForm(){
     <div class="sub">ส่วนที่ 5 ความเห็นและข้อเสนอแนะ</div>
     <div class="f">${ta('comment','ความเห็นและข้อเสนอแนะเพื่อการพัฒนาและปรับปรุงงาน')}</div>
     <div class="g2">
-      <div class="f"><label>ประธานกรรมการ</label>${tx('sig3_name')}</div>
-      <div class="f"><label>กรรมการ (1)</label>${tx('sig4_name')}</div>
-      <div class="f"><label>กรรมการ (2)</label>${tx('sig5_name')}</div>
-      <div class="f"><label>กรรมการ (3)</label>${tx('sig6_name')}</div>
+      <div><div class="f"><label>ประธานกรรมการ</label>${tx('sig3_name')}</div>${dsel('sig3','วันที่ลงนาม')}</div>
+      <div><div class="f"><label>กรรมการ (1)</label>${tx('sig4_name')}</div>${dsel('sig4','วันที่ลงนาม')}</div>
+      <div><div class="f"><label>กรรมการ (2)</label>${tx('sig5_name')}</div>${dsel('sig5','วันที่ลงนาม')}</div>
+      <div><div class="f"><label>กรรมการ (3)</label>${tx('sig6_name')}</div>${dsel('sig6','วันที่ลงนาม')}</div>
     </div>`);
 
   h+=sec('s7','7','แบบรายงานผลการปฏิบัติงาน','เอกสารใบที่สอง — รายงานผลจริง + ประเมินตนเอง','#0ea5e9',
@@ -735,8 +765,7 @@ function sheet1(d){
     <tr><td>สมรรถนะหลัก (Core Competency)</td><td class="c">20</td><td class="c">${Un(d.final_cc)}</td></tr>
     <tr class="tot"><td>รวม (ผลงาน + สมรรถนะหลัก)</td><td class="c">100</td><td class="c">${Un(d.final_total)}</td></tr>`;
 
-  const sg=(k,role)=>`<div><p>ลงนาม .......................................................  ${role}</p>
-      <p class="ctr">(<span class="pv" id="pv_${k}_name">${Un(d[k+'_name'])||'&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'}</span>)</p>
+  const sg=(k,role)=>`<div><p>ลงนาม <span class="sigw"><span>.......................................................</span><span class="sign">(<span class="pv" id="pv_${k}_name">${Un(d[k+'_name'])||'&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'}</span>)</span></span>  ${role}</p>
       <p>ตำแหน่ง ${P(k+'_pos',d[k+'_pos'],45)}</p>
       <p>วันที่ ${P(k+'_d',d[k+'_d'],14)}/${P(k+'_m',d[k+'_m'],20)}/${P(k+'_y',d[k+'_y'],18)}</p></div>`;
 
@@ -775,8 +804,8 @@ function sheet1(d){
       <p><b>ความเห็นและข้อเสนอแนะเพื่อการพัฒนาและปรับปรุงงาน</b></p>
       <p class="pv" id="pv_comment">${U(d.comment)||'&nbsp;'}</p>
       <div class="row2" style="margin-top:6mm">
-        ${[3,4,5,6].map((k,j)=>`<div><p>ลงชื่อ ................................................. ${j?'กรรมการ':'ประธานกรรมการ'}</p>
-          <p class="ctr">(<span class="pv" id="pv_sig${k}_name">${Un(d['sig'+k+'_name'])||'&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'}</span>)</p></div>`).join('')}
+        ${[3,4,5,6].map((k,j)=>`<div><p>ลงชื่อ <span class="sigw"><span>.................................................</span><span class="sign">(<span class="pv" id="pv_sig${k}_name">${Un(d['sig'+k+'_name'])||'&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'}</span>)</span></span> ${j?'กรรมการ':'ประธานกรรมการ'}</p>
+          <p>วันที่ ${P('sig'+k+'_d',d['sig'+k+'_d'],12)}/${P('sig'+k+'_m',d['sig'+k+'_m'],18)}/${P('sig'+k+'_y',d['sig'+k+'_y'],16)}</p></div>`).join('')}
       </div>
     </div>
   </div>`;
@@ -804,12 +833,10 @@ function sheet2(d){
     <table class="doc">${t}</table>
     <p style="margin-top:4mm">ผู้รับการประเมินได้รายงานผลการปฏิบัติงาน และผู้ประเมินได้รับรายงานผลการปฏิบัติแล้ว จึงลงลายมือชื่อไว้เป็นหลักฐาน</p>
     <div class="row2">
-      <div><p>ลงชื่อ............................................ ผู้รับการประเมิน</p>
-        <p class="ctr">(${Un(d.sig2_name)||'&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'})</p>
+      <div><p>ลงชื่อ<span class="sigw"><span>............................................</span><span class="sign">(${Un(d.sig2_name)||'&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'})</span></span> ผู้รับการประเมิน</p>
         <p>ตำแหน่ง ${Un(d.sig2_pos)}</p>
         <p>วันที่ ${Un(d.sig2_d)} เดือน ${Un(d.sig2_m)} พ.ศ. ${Un(d.sig2_y)}</p></div>
-      <div><p>ลงชื่อ............................................ ผู้ประเมิน (ผู้บังคับบัญชาชั้นต้น)</p>
-        <p class="ctr">(${Un(d.sig1_name)||'&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'})</p>
+      <div><p>ลงชื่อ<span class="sigw"><span>............................................</span><span class="sign">(${Un(d.sig1_name)||'&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'})</span></span> ผู้ประเมิน (ผู้บังคับบัญชาชั้นต้น)</p>
         <p>ตำแหน่ง ${Un(d.sig1_pos)}</p>
         <p>วันที่ ${Un(d.sig1_d)} เดือน ${Un(d.sig1_m)} พ.ศ. ${Un(d.sig1_y)}</p></div>
     </div>
@@ -940,13 +967,31 @@ function updateSteps(d){
   let cur=STEPS[0][0];
   for(const [id] of STEPS){const el=document.getElementById(id);
     if(el && el.getBoundingClientRect().top<160) cur=id;}
-  document.querySelectorAll('.steps .st').forEach(e=>e.classList.toggle('on',e.dataset.go===cur));
+  markStep();
 }
-window.addEventListener('scroll',()=>{const d=null;
+/** ไฮไลต์ขั้นตอนที่กำลังดู + เลื่อนแถบให้ชิปนั้นมาอยู่กลางจอ
+ *  (บนมือถือแถบยาวเกินจอ ถ้าไม่เลื่อนให้ ผู้ใช้ต้องคอยปัดแถบเองตลอด)
+ *  เลื่อนเฉพาะตอน "เปลี่ยนขั้นตอน" เท่านั้น จะได้ไม่แย่งการปัดของผู้ใช้ */
+let LASTSTEP=null;
+function markStep(){
   let cur=STEPS[0][0];
   for(const [id] of STEPS){const el=document.getElementById(id);
     if(el && el.getBoundingClientRect().top<160) cur=id;}
-  document.querySelectorAll('.steps .st').forEach(e=>e.classList.toggle('on',e.dataset.go===cur));},{passive:true});
+  document.querySelectorAll('.steps .st').forEach(e=>e.classList.toggle('on',e.dataset.go===cur));
+  if(cur===LASTSTEP) return;
+  LASTSTEP=cur;
+  const bar=document.getElementById('steps'), on=bar&&bar.querySelector('.st.on');
+  if(!bar||!on||bar.scrollWidth<=bar.clientWidth+2) return;
+  const br=bar.getBoundingClientRect(), er=on.getBoundingClientRect();
+  bar.scrollTo({left:Math.max(0,bar.scrollLeft+(er.left-br.left)-(br.width-er.width)/2),behavior:'smooth'});
+}
+window.addEventListener('scroll',markStep,{passive:true});
+/** ความสูงแถบหัวจริง -> ให้แถบขั้นตอนตรึงต่อท้ายได้พอดีทุกขนาดจอ */
+function setHdrH(){
+  const h=document.querySelector('header');
+  if(h) document.documentElement.style.setProperty('--hdrH',h.offsetHeight+'px');
+}
+setHdrH(); window.addEventListener('resize',setHdrH);
 
 /* =====================================================================
    เครื่องยนต์สร้าง .docx
@@ -1124,6 +1169,175 @@ function markDimChecks(doc,d){
   }
   return {on,off};
 }
+/** ฟอร์มต้นฉบับวางชื่อใต้ลายเซ็นด้วยการเคาะเว้นวรรค/กด Tab ตายตัว
+ *  ชื่อสั้นชื่อยาวจึงเยื้องคนละที่ทุกอัน — คำนวณตำแหน่งใหม่ให้ชื่ออยู่กึ่งกลาง "ใต้เส้นประ" จริงๆ
+ *  วัดด้วย textW() เมตริกฟอนต์ตัวเดียวกับที่ใช้คำนวณความกว้างตาราง ผลจึงตรงกับที่ Word จัดจริง
+ *  ต้องเรียก "ก่อน" fillXml เพราะยังต้องหา {{sigN_name}} ให้เจอ */
+const TABTW=720;                 // w:defaultTabStop ของไฟล์ต้นฉบับ (twips)
+/** จุดหยุดแท็บที่ย่อหน้ากำหนดเอง — แบบรายงานผลตั้งไว้ที่ 2835/8364 ไม่ใช่กริด 720
+ *  ถ้าไม่อ่านค่านี้ ตำแหน่งที่คำนวณจะเพี้ยนทันทีเมื่อเจอ <w:tab/> */
+function tabStops(para){
+  const pr=kid(para,'pPr'), tb=pr?kid(pr,'tabs'):null, out=[];
+  if(tb) kids(tb,'tab').forEach(t=>{
+    const v=t.getAttributeNS(W,'val'), pos=parseInt(t.getAttributeNS(W,'pos'),10);
+    if(v!=='clear'&&!isNaN(pos)&&pos>0) out.push(pos);
+  });
+  return out.sort((a,b)=>a-b);
+}
+/** ไล่เนื้อหาย่อหน้าตามลำดับจริง (รวม <w:tab/>) แล้วคืนจุดกึ่งกลางของ "แถวจุดไข่ปลา" ทุกชุด */
+function dotCenters(para){
+  const stops=tabStops(para);
+  const nextStop=x=>{
+    for(const s of stops) if(s>x+0.5) return s;      // จุดที่ตั้งเองมาก่อน
+    return (Math.floor(x/TABTW)+1)*TABTW;            // พ้นจุดสุดท้ายแล้วค่อยกลับไปใช้กริดปกติ
+  };
+  const mids=[]; let x=0, s0=-1, s1=0, cnt=0;
+  const close=()=>{ if(cnt>=5) mids.push((s0+s1)/2); s0=-1; cnt=0; };
+  (function walk(el){
+    for(const c of Array.from(el.children)){
+      if(c.namespaceURI!==W) continue;
+      // w:pPr มี <w:tabs><w:tab .../></w:tabs> อยู่ข้างใน ถ้าเดินเข้าไปจะนับเป็นการกด Tab จริง
+      // แล้วตำแหน่งทั้งย่อหน้าเพี้ยนหมด (เจอตอนทำแบบรายงานผลซึ่งตั้งจุดหยุดแท็บเอง)
+      if(c.localName==='pPr'||c.localName==='rPr') continue;
+      if(c.localName==='t'){
+        for(const ch of (c.textContent||'')){
+          const w=textW(ch,BASE_PT);
+          if(ch==='.'){ if(s0<0){s0=x;cnt=0;} cnt++; s1=x+w; }
+          else close();
+          x+=w;
+        }
+      } else if(c.localName==='tab'){ close(); x=nextStop(x); }
+      else if(c.localName==='br'){ close(); x=0; }
+      else if(c.children&&c.children.length) walk(c);
+    }
+  })(para);
+  close();
+  return mids;
+}
+/** บังคับขนาดฟอนต์ของ run ให้เท่ากับที่เราใช้วัด — จำเป็นมากกับ run ช่องว่าง
+ *  เพราะย่อหน้าลายเซ็นบางอันไม่ได้ระบุ w:sz ไว้เลย Word/LibreOffice จึงใช้ขนาดของ style
+ *  (ไม่ใช่ 14pt) ช่องว่างที่เรานับไว้เลยสั้นกว่าที่เรนเดอร์จริงราว 25% ชื่อจึงเลื่อนไปทางซ้าย */
+function forceRunSize(run,pt,doc){
+  let rpr=kid(run,'rPr');
+  if(!rpr){rpr=doc.createElementNS(W,'w:rPr');run.insertBefore(rpr,run.firstChild);}
+  const AFTER='highlight u effect bdr shd fitText vertAlign rtl cs em lang eastAsianLayout specVanish oMath'.split(' ');
+  for(const tag of ['sz','szCs']){
+    let e=kid(rpr,tag);
+    if(!e){
+      e=doc.createElementNS(W,'w:'+tag);
+      const a=Array.from(rpr.children).find(c=>AFTER.indexOf(c.localName)>=0);
+      if(a) rpr.insertBefore(e,a); else rpr.appendChild(e);
+    }
+    e.setAttributeNS(W,'w:val',String(Math.round(pt*2)));
+  }
+}
+function centerSigNames(doc,d){
+  let n=0;
+  const SP=textW(' ',BASE_PT)||1, XMLNS='http://www.w3.org/XML/1998/namespace';
+  for(const para of Array.from(doc.getElementsByTagNameNS(W,'p'))){
+    // ข้ามย่อหน้า "ชั้นนอก" ที่ห่อกล่องข้อความไว้ ไม่งั้นจะไปกวาดชื่อในกล่องอื่นมาปนกัน
+    if(para.getElementsByTagNameNS(W,'p').length) continue;
+    // กล่องข้อความถูกเก็บไว้สองชุด mc:Choice (Word รุ่นใหม่ใช้ชุดนี้) กับ mc:Fallback (Word 2007)
+    // ชุด Fallback ในไฟล์นี้จัดกลุ่มชื่อสลับกันมั่ว แตะแล้วเสี่ยงพัง -> ยุ่งเฉพาะชุด Choice
+    let anc=para.parentNode, inFb=false;
+    while(anc&&anc.localName){ if(anc.localName==='Fallback'){inFb=true;break;} anc=anc.parentNode; }
+    if(inFb) continue;
+    const ts=Array.from(para.getElementsByTagNameNS(W,'t'));
+    const idx=[];
+    ts.forEach((t,i)=>{ if(/^\(\{\{sig\d_name\}\}\)$/.test((t.textContent||'').trim())) idx.push(i); });
+    if(!idx.length) continue;
+    // ทุกอย่างที่ไม่ใช่ชื่อในย่อหน้านี้ต้องเป็นช่องว่างล้วน ถึงจะกล้าจัดวางใหม่ทั้งย่อหน้า
+    if(ts.some((t,i)=>idx.indexOf(i)<0 && /\S/.test(t.textContent||''))) continue;
+    if(idx.some(i=>i===0)) continue;                     // ไม่มี run ช่องว่างนำหน้าให้ปรับ
+    let prev=para.previousSibling;
+    while(prev&&!(prev.nodeType===1&&prev.localName==='p')) prev=prev.previousSibling;
+    if(!prev) continue;
+    Array.from(prev.getElementsByTagNameNS(W,'r')).forEach(r=>forceRunSize(r,BASE_PT,doc));
+    const mids=dotCenters(prev);
+    if(mids.length<idx.length) continue;                 // จับคู่เส้นประกับชื่อไม่ครบ ไม่แตะดีกว่า
+    // ล้าง tab กับช่องว่างเดิมทิ้งทั้งหมด แล้ววางใหม่ด้วยช่องว่างล้วน ตำแหน่งจึงคำนวณตรงๆ ได้
+    Array.from(para.getElementsByTagNameNS(W,'tab')).forEach(tb=>tb.parentNode.removeChild(tb));
+    ts.forEach((t,i)=>{ if(idx.indexOf(i)<0) t.textContent=''; });
+    let x=0;
+    idx.forEach((i,k)=>{
+      const key=/\{\{(sig\d_name)\}\}/.exec(ts[i].textContent)[1];
+      const name='('+(d[key]||'')+')';
+      const nw=textW(name,BASE_PT);
+      const pad=Math.max(0,Math.round((mids[k]-nw/2-x)/SP));
+      ts[i-1].textContent=' '.repeat(pad);
+      ts[i-1].setAttributeNS(XMLNS,'xml:space','preserve');
+      ts[i].setAttributeNS(XMLNS,'xml:space','preserve');
+      if(ts[i-1].parentNode&&ts[i-1].parentNode.localName==='r') forceRunSize(ts[i-1].parentNode,BASE_PT,doc);
+      if(ts[i].parentNode&&ts[i].parentNode.localName==='r') forceRunSize(ts[i].parentNode,BASE_PT,doc);
+      x+=pad*SP+nw; n++;
+    });
+  }
+  return n;
+}
+/** ย้ายบล็อกลายเซ็นจาก "กล่องข้อความลอย" มาไว้ใน "ตารางไร้เส้น"
+ *  กล่องลอยมีปัญหาสองอย่างที่แก้ที่ต้นเหตุไม่ได้: มันไม่กันที่ทางตั้งให้ตัวเอง (ข้อความหน้าถัดไปทับ)
+ *  และตำแหน่งอิงย่อหน้าที่ยึดไว้ พอตารางด้านบนสูงไม่เท่าเดิมทั้งบล็อกก็เลื่อนตาม
+ *  ตารางกันที่ให้ตัวเองอัตโนมัติ และคอลัมน์ซ้าย-ขวาอยู่ที่เดิมเสมอไม่ว่าเนื้อหาข้างบนจะยาวแค่ไหน
+ *  ความกว้าง/ระยะเยื้องคำนวณจากตำแหน่งกล่องเดิม หน้าตาจึงเหมือนเดิมทุกประการ
+ *  ต้องเรียก "หลัง" ขั้นตอนที่อ้างอิงตารางด้วยลำดับ (setWidths/shrink/alignCells) ไม่งั้นลำดับตารางเลื่อน */
+function sigBoxesToTable(doc){
+  const el=(name,attrs)=>{const e=doc.createElementNS(W,'w:'+name);
+    if(attrs) for(const k in attrs) e.setAttributeNS(W,'w:'+k,String(attrs[k]));
+    return e;};
+  let n=0;
+  for(const para of Array.from(doc.getElementsByTagNameNS(W,'p'))){
+    const anchors=Array.from(para.getElementsByTagNameNS(WP,'anchor')).filter(a=>{
+      const tb=a.getElementsByTagNameNS(W,'txbxContent')[0];
+      return tb && /ลงนาม|ลงชื่อ/.test(Array.from(tb.getElementsByTagNameNS(W,'t')).map(t=>t.textContent).join(''));
+    });
+    if(anchors.length<2) continue;
+    const cells=anchors.map(a=>{
+      const ph=a.getElementsByTagNameNS(WP,'positionH')[0];
+      const po=ph?ph.getElementsByTagNameNS(WP,'posOffset')[0]:null;
+      const tb=a.getElementsByTagNameNS(W,'txbxContent')[0];
+      const ex=a.getElementsByTagNameNS(WP,'extent')[0];
+      return {x:Math.round((po?parseInt(po.textContent,10)||0:0)/EMU_PER_TWIP),
+              cx:Math.round((ex?parseInt(ex.getAttribute('cx'),10)||0:0)/EMU_PER_TWIP),
+              paras:Array.from(tb.children).filter(c=>c.namespaceURI===W&&c.localName==='p')};
+    }).sort((a,b)=>a.x-b.x);
+    if(cells.some(c=>!c.paras.length)) continue;
+    // คอลัมน์ต้องไม่แคบกว่ากล่องเดิม ไม่งั้นบรรทัด "ผู้ประเมิน (ผู้บังคับบัญชาชั้นต้น)" จะตัดคำ
+    const ws=cells.map((c,i)=>Math.max(1000,c.cx,(i+1<cells.length?cells[i+1].x:USABLE)-c.x));
+    const total=ws.reduce((a,b)=>a+b,0);
+    const ind=Math.max(0,Math.min(cells[0].x,USABLE-total));
+
+    const tbl=el('tbl'), pr=el('tblPr');
+    pr.appendChild(el('tblW',{w:total,type:'dxa'}));
+    pr.appendChild(el('tblInd',{w:ind,type:'dxa'}));
+    pr.appendChild(el('tblLayout',{type:'fixed'}));
+    const bd=el('tblBorders');
+    ['top','left','bottom','right','insideH','insideV'].forEach(k=>
+      bd.appendChild(el(k,{val:'none',sz:0,space:0,color:'auto'})));   // ตารางล่องหน
+    pr.appendChild(bd);
+    const cm=el('tblCellMar');
+    ['top','left','bottom','right'].forEach(k=>cm.appendChild(el(k,{w:0,type:'dxa'})));
+    pr.appendChild(cm);
+    tbl.appendChild(pr);
+    const grid=el('tblGrid'); ws.forEach(w=>grid.appendChild(el('gridCol',{w})));
+    tbl.appendChild(grid);
+    const tr=el('tr');
+    cells.forEach((c,i)=>{
+      const tc=el('tc'), tcPr=el('tcPr');
+      tcPr.appendChild(el('tcW',{w:ws[i],type:'dxa'}));
+      tc.appendChild(tcPr);
+      c.paras.forEach(pp=>tc.appendChild(pp));      // ย้ายย่อหน้าเดิมมาทั้งดุ้น ฟอนต์/ขนาดจึงไม่เปลี่ยน
+      tr.appendChild(tc);
+    });
+    tbl.appendChild(tr);
+    para.parentNode.insertBefore(tbl,para);
+    // เหลือย่อหน้าเดิมไว้เป็นบรรทัดว่างคั่นท้ายตาราง แต่เอากล่องลอยออกให้หมด
+    Array.from(para.getElementsByTagName('mc:AlternateContent')).forEach(a=>{
+      const r=a.parentNode; if(r&&r.parentNode) r.parentNode.removeChild(r);
+    });
+    n++;
+  }
+  return n;
+}
 function repHead(tbl,n,doc){kids(tbl,'tr').slice(0,n).forEach(tr=>{
   let pr=kid(tr,'trPr');if(!pr){pr=doc.createElementNS(W,'w:trPr');tr.insertBefore(pr,tr.firstChild);}
   if(!kid(pr,'tblHeader'))pr.appendChild(doc.createElementNS(W,'w:tblHeader'));});}
@@ -1148,6 +1362,7 @@ async function buildDocx(which,d){
       log.push('ย้อมสีข้อมูล '+colorPlaceholderRuns(doc)+' จุด');
     const dim=markDimChecks(doc,d);
     log.push('ติ๊กตัวชี้วัด '+dim.on+' ช่อง');
+    log.push('จัดกึ่งกลางชื่อใต้ลายเซ็น '+centerSigNames(doc,d)+' จุด');
     doc=new DOMParser().parseFromString(fillXml(new XMLSerializer().serializeToString(doc),d),'application/xml');
     T=tbls(doc);
     const w=widths21(d), w2=widths22(d);
@@ -1177,12 +1392,15 @@ async function buildDocx(which,d){
     for(const t of tbls(doc)) dropRows(t,dead.map(i=>'{{r'+i+'_task}}'));
     for(const t of tbls(doc)) if(kids(t,'tr').length<=1) t.parentNode.removeChild(t);
     if(document.getElementById('tgDocColor').checked) colorPlaceholderRuns(doc);
+    log.push('จัดกึ่งกลางชื่อใต้ลายเซ็น '+centerSigNames(doc,d)+' จุด');
     doc=new DOMParser().parseFromString(fillXml(new XMLSerializer().serializeToString(doc),d),'application/xml');
     const w=widthsRep(d); let s=0;
     for(const t of tbls(doc)){setWidths(t,w,doc);repHead(t,1,doc);s+=shrink(t,w,14,doc);
       alignCells(t,new Set([0,1]),1,doc);}
     log.push('คอลัมน์ '+w.map(x=>MM(x).toFixed(0)).join('/')+' มม. · ลดฟอนต์ '+s+' เซลล์');
   }
+  const st=sigBoxesToTable(doc);
+  if(st) log.push('ย้ายบล็อกลายเซ็นเข้าตารางไร้เส้น '+st+' บล็อก');
   const rf=reserveFloatBoxes(doc);
   if(rf) log.push('กันที่ให้กล่องลอย '+rf+' จุด');
   zip.file('word/document.xml',new XMLSerializer().serializeToString(doc));
